@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+set -ue
+
+<<\____eohd
+
+DESCRIPTION
+    Runs in background, periodically sending random
+    paragraphs of $FORTUNE_DIR/fortune* to current tty.
+
+SYNOPSIS
+    $ourname [SLEEPTIME] &
+
+FILES and ENV:
+
+    $FORTUNE_DIR/fortune*   ( contain paragraphs of text )
+    Fortune files ending in '.2dup' are skipped.
+
+    ~/${ourname}rc which may set: 
+        FORTUNES        count of fortunes to give per run
+        FORTUNE_DIR
+        sleep_amt       between fortunes
+        BELL_COUNT
+        INTER_BELL_SLEEP
+
+    $_29c/paragraph-random
+
+DEFAULTS
+
+    Search source for
+        :defaults
+
+--------------------------------------------------------------------
+Rating: tone: learning-tool used: daily stable: n notable: y
+--------------------------------------------------------------------
+____eohd
+
+# ====================================================================
+# Copyright (c) 2009,2010,2011, 2014,2015 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+_SH_MIN_OURVARS
+
+_29R_DIRDEF
+
+bell_alert() {
+    for (( i=1; $i <= ${BELL_COUNT:-3} ;i += 1));do echo -en '\a' ;sleep ${INTER_BELL_SLEEP:-15};done
+}
+
+give_fortune() {
+    FORTUNE=$(
+        for f in $FORTUNE_DIR/fortune*;do 
+            [[ $f =~ \.2dup$ ]] && continue
+
+            nice -n 19 cat $f
+            echo
+        done|nice -n 19 $_29c/paragraph-random
+    )
+    
+    bell_alert >&3 2>&3 &
+
+    (echo;echo "$FORTUNE") >&3
+}
+
+# #################################################################### 
+# Main procedure.
+#   script start
+# #################################################################### 
+
+exec 3>&1 
+    # save STDOUT resource to fd 3 for restore later
+trap : SIGTTOU 
+    ## allows backgrounding for bash/linux
+
+if [[ -d ~/log ]];then
+    log_pardir=~/log
+elif [[ -d ~/tmp ]]; then
+    log_pardir=~/tmp
+else
+    log_pardir=/tmp
+fi
+
+tmpf=$(mktemp $log_pardir/$ourname.log.XXXXXXXXXX)
+
+echo $ourname: STDOUT will be redirected to $tmpf >&2
+exec 1>$tmpf  2>&1 0</dev/null
+    ## allows backgrounding for tcsh (SUN OS)
+
+trap \
+    '! [[ -s $tmpf ]] && rm -f "$tmpf"' \
+    EXIT
+
+rcfile=~/.${ourname}rc
+if test -s "$rcfile"
+then
+    source "$rcfile"
+        # may set:
+        #   $FORTUNE_DIR
+        #   $FORTUNES
+        #   $sleep_amt
+fi
+
+# ====================================================================== 
+# :defaults
+# ====================================================================== 
+sleep_amt=${1:-${sleep_amt:-6m}}
+
+FORTUNE_DIR=${FORTUNE_DIR:-$HOME/db}
+
+FORTUNES=${FORTUNES:-3}
+
+##
+
+echo "sleep_amt: [$sleep_amt]"
+echo "FORTUNE_DIR: [$FORTUNE_DIR]"
+echo "FORTUNES: [$FORTUNES]"
+echo
+
+while : 
+do
+    for (( i=1; $i <=$FORTUNES ;i += 1))
+    do 
+        give_fortune
+        sleep 20
+    done
+
+    if test -s "$rcfile";then
+        source "$rcfile"
+    fi
+
+    sleep ${sleep_amt}
+done
+
